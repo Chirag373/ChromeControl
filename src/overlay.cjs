@@ -124,9 +124,19 @@ async function panel(p) {
         clearTimeout(timer);
         close();
       },
-      state: (line) => {
+      state: ({ line, box }) => {
         if (!host.isConnected || stopped) return "stopped";
         if (line) label.textContent = line;
+        // Keep the stop controls accessible without intercepting a target click.
+        if (box) {
+          const rect = host.getBoundingClientRect();
+          const x = box.x + box.width / 2, y = box.y + box.height / 2;
+          if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+            const top = y < innerHeight / 2 ? "auto" : "14px";
+            host.style.setProperty("top", top, "important");
+            host.style.setProperty("bottom", top === "auto" ? "14px" : "auto", "important");
+          }
+        }
         return paused ? "paused" : "running";
       },
     };

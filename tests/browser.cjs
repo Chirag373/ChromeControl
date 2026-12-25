@@ -19,7 +19,7 @@ const s = http.createServer((req, res) => {
       '<button aria-label="Search filters">Filters</button><a href="/catalog">Browse</a>',
     );
   res.end(
-    '<input aria-label="City"><button onclick="document.querySelector(\'p\').textContent=document.querySelector(\'input\').value">Apply</button><p></p><button onclick="location.hash=123">Change URL</button><a href="/next">Next</a><button onclick="history.pushState({},null,&quot;/results?q=test&quot;);document.querySelector(&quot;p&quot;).textContent=&quot;Filters&quot;">Search</button>',
+    '<input aria-label="City"><button style="position:fixed;top:20px;left:50%" onclick="document.querySelector(\'p\').textContent=document.querySelector(\'input\').value">Apply</button><p></p><button onclick="location.hash=123">Change URL</button><a href="/next">Next</a><button onclick="history.pushState({},null,&quot;/results?q=test&quot;);document.querySelector(&quot;p&quot;).textContent=&quot;Filters&quot;">Search</button>',
   );
 });
 s.listen(0, "127.0.0.1", async () => {

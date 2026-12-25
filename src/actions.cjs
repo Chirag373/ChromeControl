@@ -118,7 +118,7 @@ async function run(a, guard) {
         ["click", "double_click", "drag", "fill", "select"].includes(k),
       );
   }
-  if (guard) await guard();
+  if (guard) await guard(l);
   await checkInput(p, k, l, a);
   switch (k) {
     case "verify":

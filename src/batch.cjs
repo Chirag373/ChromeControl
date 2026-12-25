@@ -121,12 +121,13 @@ async function batch(p, a, run) {
   const deadline = Date.now() + 80000;
   let line = "",
     pausedOnce = false;
-  const guard = async () => {
+  const guard = async (target) => {
     for (;;) {
       if (Date.now() > deadline) throw Error("Batch time limit");
       checkPage();
+      const box = target ? await target.boundingBox() : null;
       const status = await bar
-        .evaluate((b, l) => b.state(l), line)
+        .evaluate((b, args) => b.state(args), { line, box })
         .catch(() => "detached");
       if (status === "detached") {
         checkPage();
