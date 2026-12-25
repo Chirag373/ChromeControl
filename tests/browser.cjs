@@ -18,7 +18,7 @@ const s = http.createServer((req, res) => {
 s.listen(0, "127.0.0.1", async () => {
   const c = require("node:child_process").spawn(
     process.execPath,
-    [__dirname + "/server.cjs", "--test"],
+    [__dirname + "/../src/server.cjs", "--test"],
     { stdio: ["pipe", "pipe", "inherit"] },
   );
   const lines = require("node:readline")

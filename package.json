@@ -6,9 +6,10 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node test.cjs"
+    "test": "node tests/installer.cjs && node tests/browser.cjs"
   },
   "dependencies": {
     "playwright-core": "1.63.0"
-  }
+  },
+  "license": "MIT"
 }

@@ -4,8 +4,9 @@ const fs = require("node:fs"),
 const remove = process.argv.includes("--remove");
 if (!remove) {
   fs.mkdirSync(dir, { recursive: true });
-  for (const item of ["server.cjs", "node_modules"])
-    fs.cpSync(__dirname + "/" + item, dir + "/" + item, { recursive: true });
+  const root = __dirname + "/..";
+  fs.copyFileSync(root + "/src/server.cjs", dir + "/server.cjs");
+  fs.cpSync(root + "/node_modules/playwright-core", dir + "/node_modules/playwright-core", { recursive: true });
 }
 if (!remove) {
   const root = home + "/.gemini/";
