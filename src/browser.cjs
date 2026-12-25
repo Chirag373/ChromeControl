@@ -1,8 +1,8 @@
 const { chromium } = require("playwright-core"),
   fs = require("node:fs"),
-  home = require("node:os").homedir();
-const base = home + "/Library/Application Support/",
-  test = process.argv.includes("--test");
+  { locations } = require("./platform.cjs");
+const { portFile, profile } = locations();
+const test = process.argv.includes("--test");
 let ctx,
   remote,
   next = 1;
@@ -21,7 +21,7 @@ async function connect(mode) {
   if (mode !== "separate" && !test) {
     try {
       const [port, path] = fs
-        .readFileSync(base + "Google/Chrome/DevToolsActivePort", "utf8")
+        .readFileSync(portFile, "utf8")
         .trim()
         .split(/\r?\n/);
       if (!/^\d+$/.test(port) || !/^\/devtools\/browser\/[\w-]+$/.test(path))
@@ -40,8 +40,13 @@ async function connect(mode) {
   }
   if (!ctx)
     ctx = await chromium.launchPersistentContext(
-      test ? "" : base + "Antigravity Chrome Control",
-      { channel: "chrome", headless: test, viewport: null, timeout: 20000 },
+      test ? "" : profile,
+      {
+        ...(process.env.CHROME_CONTROL_EXECUTABLE
+          ? { executablePath: process.env.CHROME_CONTROL_EXECUTABLE }
+          : { channel: "chrome" }),
+        headless: test, viewport: null, timeout: 20000,
+      },
     );
   ctx.once("close", () => {
     ctx = remote = undefined;

@@ -1,6 +1,6 @@
 # Contributing
 
-Use macOS, Google Chrome and Node.js 20 or newer. From the project root run the following commands.
+Use Windows, Linux or macOS, Google Chrome and Node.js 20 or newer. From the project root run the following commands.
 
 ```sh
 npm ci
@@ -14,7 +14,7 @@ Tests require no Antigravity account or remote debugging permission. The install
 - `src/server.cjs` handles MCP requests over standard input and output. The tool schema lives in `src/schema.cjs`. Keep stdout reserved for protocol messages.
 - `src/browser.cjs` owns the Playwright session. `src/actions.cjs` dispatches individual actions and `src/batch.cjs` validates sequences and navigation.
 - `src/safety.cjs` checks input targets and redacts URL details. `src/overlay.cjs` renders the pointer and batch panel.
-- `scripts/install.cjs` manages the installed copy and client settings. The two root command files locate Node and invoke it.
+- `scripts/install.cjs` manages the installed copy and client settings. The platform launchers invoke the same Node installer. Platform paths live in `src/platform.cjs`.
 - `tests/installer.cjs` and `tests/browser.cjs` exercise installation and browser behavior.
 - `docs/` contains the user guides.
 
@@ -22,7 +22,7 @@ For a pull request, describe the behavior change, add a regression test, and upd
 
 ## Building a macOS release
 
-Run `zsh scripts/package.zsh --check` to build and inspect a temporary package without signing or submitting it. The macOS CI workflow runs this check and the tests on Node 20 and 24.
+Run `zsh scripts/package.zsh --check` to build and inspect a temporary package without signing or submitting it. CI tests Node 20 and 24 on Windows, Ubuntu and macOS. Only the macOS jobs check the Apple package.
 
 For a public release, use a Mac with a valid **Developer ID Installer** identity and a Keychain profile provisioned with `xcrun notarytool store-credentials`. Keep credentials outside the repository. Set `INSTALLER_IDENTITY` to the identity name and `NOTARY_PROFILE` to the profile name, then run `zsh scripts/package.zsh` from a clean checkout. This submits the signed package to Apple. Only after signature, notarization, stapling and Gatekeeper checks succeed will the package appear under `dist/`.
 

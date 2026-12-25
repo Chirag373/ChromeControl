@@ -4,7 +4,7 @@ const { execFileSync } = require("node:child_process");
 const { randomUUID } = require("node:crypto");
 const home = require("node:os").homedir();
 const root = path.resolve(__dirname, "..");
-const dir = path.join(home, "Library/Application Support/Antigravity Chrome MCP");
+const { serverDir: dir } = require("../src/platform.cjs").locations();
 const script = path.join(dir, "server.cjs");
 const previous = path.join(dir, "previous.cjs");
 const remove = process.argv.includes("--remove");
@@ -19,10 +19,11 @@ function settings() {
   ]) {
     const file = path.join(base, folder, "mcp_config.json");
     if (fs.existsSync(file)) paths.add(fs.realpathSync(file));
-    else if (!remove && app && !(folder === "config" && paths.size) &&
+    else if (process.platform === "darwin" && !remove && app && !(folder === "config" && paths.size) &&
       ["/Applications", path.join(home, "Applications")].some(loc =>
         fs.existsSync(path.join(loc, app + ".app")))) paths.add(file);
   }
+  if (!remove && !paths.size) paths.add(path.join(base, "config", "mcp_config.json"));
   if (!paths.size) throw Error("No MCP settings found. Save Antigravity MCP settings first.");
   const changes = [];
   for (const file of paths) {
@@ -80,8 +81,9 @@ function install() {
   const applied = [];
   try {
     if (entry && fs.existsSync(script)) {
-      const old = fs.lstatSync(script).isSymbolicLink() ? fs.realpathSync(script) : saveLegacy();
-      replace(previous, temp => fs.symlinkSync(old, temp));
+      // Migrate older symlink installs without requiring Windows symlink privileges.
+      if (fs.lstatSync(script).isSymbolicLink()) activate(previous, fs.realpathSync(script));
+      else replace(previous, temp => fs.copyFileSync(script, temp));
     }
     for (const change of changes) {
       const { file, original, out } = change;
@@ -94,7 +96,7 @@ function install() {
       applied.push(change);
     }
     // One rename activates all modules and dependencies together.
-    if (entry) replace(script, temp => fs.symlinkSync(entry, temp));
+    if (entry) activate(script, entry);
   } catch (err) {
     for (const { file, original, out } of applied.reverse()) {
       if (fs.readFileSync(file, "utf8") !== out) continue;
@@ -106,16 +108,13 @@ function install() {
   }
 }
 
-// The 3.2 server resolves its dependencies from the original directory.
-function saveLegacy() {
-  const legacy = path.join(dir, "legacy-" + randomUUID() + ".cjs");
-  fs.copyFileSync(script, legacy);
-  return legacy;
+function activate(file, entry) {
+  const launcher = "require(" + JSON.stringify(entry) + ");\n";
+  replace(file, temp => fs.writeFileSync(temp, launcher, options));
 }
 
 if (process.argv.includes("--rollback")) {
-  const target = fs.realpathSync(previous);
-  replace(script, temp => fs.symlinkSync(target, temp));
+  replace(script, temp => fs.copyFileSync(previous, temp));
   console.log("Previous server restored. Restart Antigravity.");
 } else {
   install();

@@ -6,7 +6,10 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node tests/safety.cjs && node tests/installer.cjs && node tests/browser.cjs"
+    "test": "node tests/platform.cjs && node tests/safety.cjs && node tests/installer.cjs && node tests/browser.cjs",
+    "setup": "node scripts/install.cjs",
+    "unregister": "node scripts/install.cjs --remove",
+    "rollback": "node scripts/install.cjs --rollback"
   },
   "dependencies": {
     "playwright-core": "1.63.0"

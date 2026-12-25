@@ -6,25 +6,35 @@ const folder = home + "/.gemini/antigravity";
 const config = folder + "/mcp_config.json";
 const original = { mcpServers: { other: { command: "example" } } };
 const read = () => JSON.parse(fs.readFileSync(config, "utf8"));
-const run = (name) => execFileSync("/bin/zsh", [__dirname + "/../" + name + ".command"], {
-  env: { ...process.env, HOME: home }, stdio: "pipe",
+const path = require("node:path");
+const installer = path.resolve(__dirname, "../scripts/install.cjs");
+const env = {
+  ...process.env, HOME: home, USERPROFILE: home,
+  LOCALAPPDATA: path.join(home, "local"), XDG_DATA_HOME: path.join(home, "data"),
+};
+const run = (...args) => execFileSync(process.execPath, [installer, ...args], {
+  env, stdio: "pipe",
 });
 try {
   fs.mkdirSync(folder, { recursive: true });
   fs.writeFileSync(config, JSON.stringify(original));
-  run("Install");
+  run();
   const installed = read();
   const [server] = installed.mcpServers["chrome-control"].args;
-  assert.equal(server, home + "/Library/Application Support/Antigravity Chrome MCP/server.cjs");
-  assert.deepEqual(fs.readFileSync(server), fs.readFileSync(__dirname + "/../src/server.cjs"));
-  assert.ok(require("node:module").createRequire(fs.realpathSync(server))("playwright-core").chromium);
-  const initial = fs.realpathSync(server);
+  const { serverDir } = require("../src/platform.cjs").locations(process.platform, home, env);
+  assert.equal(server, path.join(serverDir, "server.cjs"));
+  const current = () => fs.readFileSync(server, "utf8");
+  const initial = current();
+  const output = execFileSync(process.execPath, [server], {
+    env, input: '{"id":1,"method":"tools/list"}\n', encoding: "utf8",
+  });
+  assert.equal(JSON.parse(output).result.tools[0].name, "chrome_computer_use");
   const other = home + "/.gemini/config";
   fs.mkdirSync(other, { recursive: true });
   const conflict = other + "/mcp_config.json";
   fs.writeFileSync(conflict, JSON.stringify({mcpServers: {"chrome-control": {args:["other"]}}}));
-  assert.throws(() => run("Install"), /Name conflict/);
-  assert.equal(fs.realpathSync(server), initial);
+  assert.throws(() => run(), /Name conflict/);
+  assert.equal(current(), initial);
   assert.deepEqual(read(), installed);
   fs.writeFileSync(conflict, "{}");
   // Simulate a failed atomic rename after the second config has been written.
@@ -39,19 +49,17 @@ try {
   `);
   assert.throws(() => execFileSync(process.execPath,
     ["--require", fault, __dirname + "/../scripts/install.cjs"],
-    { env: { ...process.env, HOME: home }, stdio: "pipe" }
+    { env, stdio: "pipe" }
   ), /Activation failed/);
-  assert.equal(fs.realpathSync(server), initial);
+  assert.equal(current(), initial);
   assert.equal(fs.readFileSync(conflict, "utf8"), "{}");
-  run("Install");
-  assert.notEqual(fs.realpathSync(server), initial);
-  execFileSync(process.execPath, [__dirname + "/../scripts/install.cjs", "--rollback"], {
-    env: { ...process.env, HOME: home }, stdio: "pipe",
-  });
-  assert.equal(fs.realpathSync(server), initial);
+  run();
+  assert.notEqual(current(), initial);
+  run("--rollback");
+  assert.equal(current(), initial);
   assert.deepEqual(read(), installed);
   assert.equal(fs.readdirSync(folder).filter(f => f.includes(".backup-")).length, 1);
-  run("Unregister");
+  run("--remove");
   assert.deepEqual(read(), original);
   console.log("Installer PASS");
 } finally {
