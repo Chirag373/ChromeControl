@@ -1,0 +1,14 @@
+{
+  "name": "chrome-control",
+  "version": "3.2.0",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node test.cjs"
+  },
+  "dependencies": {
+    "playwright-core": "1.63.0"
+  }
+}
