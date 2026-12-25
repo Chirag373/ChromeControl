@@ -1,12 +1,12 @@
 {
   "name": "chrome-control",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "private": true,
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "test": "node tests/installer.cjs && node tests/browser.cjs"
+    "test": "node tests/safety.cjs && node tests/installer.cjs && node tests/browser.cjs"
   },
   "dependencies": {
     "playwright-core": "1.63.0"

@@ -2,6 +2,13 @@ const assert = require("node:assert"),
   http = require("node:http");
 const s = http.createServer((req, res) => {
   res.setHeader("Content-Type", "text/html");
+  if (req.url.startsWith("/private"))
+    return res.end(`
+      <input id="pw" type="password" autofocus style="position:fixed;left:0;top:0;width:120px;height:60px">
+      <input id="otp" autocomplete="one-time-code">
+      <input id="card" autocomplete="section-b billing cc-number">
+      <input id="file" type="file">
+      <a href="/next?token=hiddenLink">Continue</a>`);
   if (req.url === "/catalog")
     return res.end(
       '<a class="choice" hidden href="/wrong">Hidden</a><a class="choice" href="/movie?id=42">First movie</a><a class="choice" href="/wrong">Second</a>',
@@ -144,6 +151,21 @@ s.listen(0, "127.0.0.1", async () => {
     await act("back");
     const pages = await act("batch", { tab, steps: multi, paceMs: 400 });
     assert.match(pages[0].text, /3\/3 verified.*catalog.*movie.*First movie/);
+    await act("close");
+    const url = "http://127.0.0.1:" + s.address().port + "/private?key=hiddenValue#hiddenHash";
+    const opened = await act("open", { url });
+    assert.doesNotMatch(opened[0].text, /hiddenValue|hiddenHash|hiddenLink/);
+    const privateTab = Number(opened[0].text.match(/tab (\d+)/)[1]);
+    const deny = args => reject({ tab: privateTab, cursor: false, ...args }, /Manual input required/);
+    await deny({ action: "type", value: "example" });
+    await deny({ action: "press", key: "Enter" });
+    await deny({ action: "click", x: 30, y: 25 });
+    await deny({ action: "double_click", css: "#file" });
+    for (const css of ["#pw", "#otp", "#card"]) {
+      const fill = { action: "fill", css, value: "example" };
+      await deny(fill);
+      await deny({ steps: [fill, {action:"verify", text:"Continue"}] });
+    }
     await act("close");
     console.log("PASS");
   } finally {

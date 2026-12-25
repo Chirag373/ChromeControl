@@ -1,79 +1,123 @@
-const fs = require("node:fs"),
-  home = require("node:os").homedir(),
-  dir = home + "/Library/Application Support/Antigravity Chrome MCP";
+const fs = require("node:fs");
+const path = require("node:path");
+const { execFileSync } = require("node:child_process");
+const { randomUUID } = require("node:crypto");
+const home = require("node:os").homedir();
+const root = path.resolve(__dirname, "..");
+const dir = path.join(home, "Library/Application Support/Antigravity Chrome MCP");
+const script = path.join(dir, "server.cjs");
+const previous = path.join(dir, "previous.cjs");
 const remove = process.argv.includes("--remove");
-if (!remove) {
-  fs.mkdirSync(dir, { recursive: true });
-  const root = __dirname + "/..";
-  fs.copyFileSync(root + "/src/server.cjs", dir + "/server.cjs");
-  fs.cpSync(root + "/node_modules/playwright-core", dir + "/node_modules/playwright-core", { recursive: true });
-}
-if (!remove) {
-  const root = home + "/.gemini/";
-  for (const [app, folder] of [
-    ["Antigravity", "config"],
-    ["Antigravity IDE", "antigravity-ide"],
+const key = "chrome-control";
+const options = { flag: "wx", mode: 0o600 };
+
+function settings() {
+  const base = path.join(home, ".gemini");
+  const paths = new Set();
+  for (const [folder, app] of [
+    ["antigravity", null], ["config", "Antigravity"], ["antigravity-ide", "Antigravity IDE"],
   ]) {
-    if (
-      !["/Applications/", home + "/Applications/"].some((loc) =>
-        fs.existsSync(loc + app + ".app"),
-      )
-    )
-      continue;
-    if (
-      folder === "config" &&
-      fs.existsSync(root + "antigravity/mcp_config.json")
-    )
-      continue;
-    fs.mkdirSync(root + folder, { recursive: true });
-    const config = root + folder + "/mcp_config.json";
-    if (!fs.existsSync(config))
-      fs.writeFileSync(config, '{"mcpServers":{}}', {
-        flag: "wx",
-        mode: 0o600,
-      });
+    const file = path.join(base, folder, "mcp_config.json");
+    if (fs.existsSync(file)) paths.add(fs.realpathSync(file));
+    else if (!remove && app && !(folder === "config" && paths.size) &&
+      ["/Applications", path.join(home, "Applications")].some(loc =>
+        fs.existsSync(path.join(loc, app + ".app")))) paths.add(file);
+  }
+  if (!paths.size) throw Error("No MCP settings found. Save Antigravity MCP settings first.");
+  const changes = [];
+  for (const file of paths) {
+    const original = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
+    const data = JSON.parse(original ?? "{}");
+    if (!data || typeof data !== "object" || Array.isArray(data))
+      throw Error("Invalid MCP configuration");
+    const servers = data.mcpServers ??= {};
+    if (typeof servers !== "object" || Array.isArray(servers))
+      throw Error("Invalid MCP server list");
+    if (remove && !Object.hasOwn(servers, key)) continue;
+    if (Object.hasOwn(servers, key) && servers[key]?.args?.[0] !== script)
+      throw Error("Name conflict in MCP settings");
+    if (remove) delete servers[key];
+    else servers[key] = { command: process.execPath, args: [script, "--cursor-v3.3"] };
+    const out = JSON.stringify(data, null, 2) + "\n";
+    if (out !== original) changes.push({ file, original, out });
+  }
+  return changes;
+}
+
+function replace(file, write) {
+  const temp = file + ".tmp-" + randomUUID();
+  try {
+    write(temp);
+    fs.renameSync(temp, file);
+  } finally {
+    fs.rmSync(temp, { force: true });
   }
 }
-let count = 0;
-const seen = new Set();
-for (const app of ["antigravity", "config", "antigravity-ide"]) {
-  const path = home + "/.gemini/" + app + "/mcp_config.json";
-  if (!fs.existsSync(path)) continue;
-  const f = fs.realpathSync(path);
-  if (seen.has(f)) continue;
-  seen.add(f);
-  count++;
-  const original = fs.readFileSync(f, "utf8"),
-    data = JSON.parse(original);
-  const servers = (data.mcpServers ??= {}),
-    key = "chrome-control",
-    script = dir + "/server.cjs";
-  if (remove && !servers[key]) continue;
-  if (servers[key] && servers[key].args?.[0] !== script)
-    throw Error("Name conflict in " + app);
-  if (remove) delete servers[key];
-  else
-    servers[key] = { command: process.execPath, args: [script, "--cursor-v3.2"] };
-  const out = JSON.stringify(data, null, 2) + "\n";
-  if (out !== original) {
-    fs.writeFileSync(f + ".backup-" + Date.now(), original, {
-      mode: 0o600,
-      flag: "wx",
+
+function stage() {
+  fs.mkdirSync(dir, { recursive: true });
+  const release = fs.mkdtempSync(path.join(dir, "release-"));
+  try {
+    fs.cpSync(path.join(root, "src"), release, { recursive: true });
+    const dep = "node_modules/playwright-core";
+    fs.cpSync(path.join(root, dep), path.join(release, dep), { recursive: true });
+    const entry = path.join(release, "server.cjs");
+    const output = execFileSync(process.execPath, [entry], {
+      input: '{"id":1,"method":"tools/list"}\n', encoding: "utf8", timeout: 15000,
     });
-    fs.writeFileSync(f + ".tmp-" + process.pid, out, {
-      mode: 0o600,
-      flag: "wx",
-    });
-    fs.renameSync(f + ".tmp-" + process.pid, f);
+    if (JSON.parse(output).result?.tools?.[0]?.name !== "chrome_computer_use")
+      throw Error("Staged server failed its startup check");
+    return entry;
+  } catch (err) {
+    fs.rmSync(release, { recursive: true, force: true });
+    throw err;
   }
-  console.log(app, Object.keys(JSON.parse(fs.readFileSync(f)).mcpServers));
 }
-if (!count)
-  throw Error(
-    "No MCP settings found. Open Antigravity MCP settings and save a configuration first, then retry.",
-  );
-console.log(
-  remove
-    ? "Unregistered. Restart Antigravity."
-    : "Installed. Restart Antigravity.",
-);
+
+function install() {
+  const changes = settings();
+  const entry = remove ? null : stage();
+  const applied = [];
+  try {
+    if (entry && fs.existsSync(script)) {
+      const old = fs.lstatSync(script).isSymbolicLink() ? fs.realpathSync(script) : saveLegacy();
+      replace(previous, temp => fs.symlinkSync(old, temp));
+    }
+    for (const change of changes) {
+      const { file, original, out } = change;
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      if ((fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null) !== original)
+        throw Error("MCP settings changed during installation");
+      if (original !== null)
+        fs.writeFileSync(file + ".backup-" + randomUUID(), original, options);
+      replace(file, temp => fs.writeFileSync(temp, out, options));
+      applied.push(change);
+    }
+    // One rename activates all modules and dependencies together.
+    if (entry) replace(script, temp => fs.symlinkSync(entry, temp));
+  } catch (err) {
+    for (const { file, original, out } of applied.reverse()) {
+      if (fs.readFileSync(file, "utf8") !== out) continue;
+      if (original === null) fs.unlinkSync(file);
+      else replace(file, temp => fs.writeFileSync(temp, original, options));
+    }
+    if (entry) fs.rmSync(path.dirname(entry), { recursive: true, force: true });
+    throw err;
+  }
+}
+
+// The 3.2 server resolves its dependencies from the original directory.
+function saveLegacy() {
+  const legacy = path.join(dir, "legacy-" + randomUUID() + ".cjs");
+  fs.copyFileSync(script, legacy);
+  return legacy;
+}
+
+if (process.argv.includes("--rollback")) {
+  const target = fs.realpathSync(previous);
+  replace(script, temp => fs.symlinkSync(target, temp));
+  console.log("Previous server restored. Restart Antigravity.");
+} else {
+  install();
+  console.log(remove ? "Unregistered. Restart Antigravity." : "Installed. Restart Antigravity.");
+}

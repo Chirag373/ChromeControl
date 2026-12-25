@@ -4,7 +4,7 @@ Follow the [quick start](../README.md#quick-start) once per macOS account. If yo
 
 ## What changes on disk
 
-The installer copies the server and Playwright Core into `~/Library/Application Support/Antigravity Chrome MCP`. It registers `chrome-control` in existing MCP settings under `~/.gemini/{antigravity,config,antigravity-ide}/mcp_config.json`. It can create settings for standard app installations. Each changed file gets a timestamped backup alongside it. Keep backups private.
+The installer stages the server and Playwright Core into `~/Library/Application Support/Antigravity Chrome MCP`. It registers `chrome-control` in existing MCP settings under `~/.gemini/{antigravity,config,antigravity-ide}/mcp_config.json`. It can create settings for standard app installations. Each changed file gets a uniquely named backup alongside it. Keep backups private.
 
 ## Choose a profile
 
@@ -29,3 +29,9 @@ Restart the MCP server before switching profiles.
 After updating the source, repeat `npm ci` and `zsh Install.command`, then restart Antigravity. Changes to the checkout do not update the installed copy automatically.
 
 Run `zsh Unregister.command` from the project root and restart Antigravity. This removes the registration. The installed server, backups and separate browser profile remain on disk. Review any saved browser data before manually removing those folders.
+
+## Upgrading and recovering from 3.3 onward
+
+Quit Antigravity before installing. Each install stages the server and its dependencies in a new directory, checks that the server can list tools and switches the server entry point with a single rename. Older directories are retained locally. If an install reports an error, it attempts to restore changed settings. A power loss can interrupt settings updates across multiple files. Rerun the installer to reconcile them.
+
+To return to the previous server after an upgrade, run `node scripts/install.cjs --rollback` from the checkout and restart Antigravity. This switches the server only. Use the `.backup-*` files next to your settings to recover a previous client configuration if necessary.
